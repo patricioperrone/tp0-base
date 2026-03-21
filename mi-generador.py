@@ -30,10 +30,7 @@ TEMPLATE_CLIENT = """  client{n}:
 
 TEMPLATE_NETWORK = """networks:
   testing_net:
-    ipam:
-      driver: default
-      config:
-        - subnet: 172.25.125.0/24
+  
 """
 
 
