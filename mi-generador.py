@@ -1,0 +1,56 @@
+import sys
+
+TEMPLATE_SERVER = """name: tp0
+services:
+  server:
+    container_name: server
+    image: server:latest
+    entrypoint: python3 /main.py
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOGGING_LEVEL=DEBUG
+    networks:
+      - testing_net
+
+"""
+
+TEMPLATE_CLIENT = """  client{n}:
+    container_name: client{n}
+    image: client:latest
+    entrypoint: /client
+    environment:
+      - CLI_ID={n}
+      - CLI_LOG_LEVEL=DEBUG
+    networks:
+      - testing_net
+    depends_on:
+      - server
+
+"""
+
+TEMPLATE_NETWORK = """networks:
+  testing_net:
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.25.125.0/24
+"""
+
+
+def main():
+    archivo_salida = sys.argv[1]
+    cantidad_clientes = int(sys.argv[2])
+
+    contenido = TEMPLATE_SERVER
+
+    for i in range(1, cantidad_clientes + 1):
+        contenido += TEMPLATE_CLIENT.format(n=i)
+
+    contenido += TEMPLATE_NETWORK
+
+    with open(archivo_salida, "w") as f:
+        f.write(contenido)
+
+
+if __name__ == "__main__":
+    main()
