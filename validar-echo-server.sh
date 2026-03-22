@@ -1,5 +1,6 @@
 #!/bin/bash
-respuesta=$(echo T | docker run --rm -i --network=tp0_testing_net subfuzion/netcat server 12345)
+respuesta=$(docker run --rm --network=tp0_testing_net --entrypoint sh subfuzion/netcat -c 'printf "T" | nc -w 1 server 12345')
+
 if [ "$respuesta" = "T" ]; then
   echo "action: test_echo_server | result: success"
   exit 0
