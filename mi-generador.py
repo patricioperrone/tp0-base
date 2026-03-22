@@ -11,6 +11,10 @@ services:
       - LOGGING_LEVEL=DEBUG
     networks:
       - testing_net
+    volumes:
+      - type: bind
+        source: ./server/config.ini
+        target: /config.ini
 
 """
 
@@ -25,6 +29,10 @@ TEMPLATE_CLIENT = """  client{n}:
       - testing_net
     depends_on:
       - server
+    volumes:
+      - type: bind
+        source: ./client/config.yaml
+        target: /config.yaml
 
 """
 
