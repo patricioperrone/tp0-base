@@ -1,6 +1,6 @@
 #!/bin/bash
 respuesta=$(echo T | docker run --rm -i --network=tp0_testing_net subfuzion/netcat server 12345)
-if [ $respuesta == 'T' ]; then
+if [ "$respuesta" = "T" ]; then
   echo "action: test_echo_server | result: success"
   exit 0
 else
