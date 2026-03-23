@@ -76,7 +76,7 @@ func (c *Client) StartClientLoop() {
 	// Messages if the message amount threshold has not been surpassed
 	for msgID := 1; msgID <= c.config.LoopAmount; msgID++ {
 		if c.shutdownRequested {
-			log.Infof("action: loop_finished | result: interrupted | client_id: %v", c.config.ID)
+			log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)
 			return
 		}
 		// Create the connection the server in every loop iteration. Send an
