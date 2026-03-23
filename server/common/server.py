@@ -6,10 +6,14 @@ shutdown_requested = False
 server_sock = None
 
 def signal_handler(sig, frame):
-    logging.info(f'SIG {sig} recibido, finalizando gracefuly!')
+    logging.info(f'"action: shutdown_requested | result: success')
     global shutdown_requested, server_sock
     shutdown_requested = True
-
+    if server_sock is not None:
+        try:
+            server_sock.close()
+        except OSError:
+            pass
 
 class Server:
     def __init__(self, port, listen_backlog):
@@ -18,6 +22,9 @@ class Server:
         self._server_socket.settimeout(1.0)
         self._server_socket.bind(('', port))
         self._server_socket.listen(listen_backlog)
+        # Miro el socket desde una variable global para cerrarlo en SIGTERM
+        global server_sock
+        server_sock = self._server_socket
 
     def run(self):
         """
@@ -43,7 +50,6 @@ class Server:
                         break
                     raise
         finally:
-            logging.info('Cerrando socket servidor')
             if self._server_socket is not None:
                 try:
                     self._server_socket.close()
