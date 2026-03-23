@@ -6,7 +6,7 @@ shutdown_requested = False
 server_sock = None
 
 def signal_handler(sig, frame):
-    logging.info(f'"action: shutdown_requested | result: success')
+    logging.info('action: shutdown_requested | result: success')
     global shutdown_requested, server_sock
     shutdown_requested = True
     if server_sock is not None:
