@@ -1,11 +1,21 @@
 import socket
 import logging
+import signal
+
+shutdown_requested = False
+server_sock = None
+
+def signal_handler(sig, frame):
+    logging.info(f'SIG {sig} recibido, finalizando gracefuly!')
+    global shutdown_requested, server_sock
+    shutdown_requested = True
 
 
 class Server:
     def __init__(self, port, listen_backlog):
         # Initialize server socket
         self._server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._server_socket.settimeout(1.0)
         self._server_socket.bind(('', port))
         self._server_socket.listen(listen_backlog)
 
@@ -18,11 +28,27 @@ class Server:
         finishes, servers starts to accept new connections again
         """
 
-        # TODO: Modify this program to handle signal to graceful shutdown
-        # the server
-        while True:
-            client_sock = self.__accept_new_connection()
-            self.__handle_client_connection(client_sock)
+        # Registrar el Handler de SIGTERM
+        signal.signal(signal.SIGTERM, signal_handler)
+
+        try:
+            while not shutdown_requested:
+                try:
+                    client_sock, addr = self._server_socket.accept()
+                    self.__handle_client_connection(client_sock)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    if shutdown_requested:
+                        break
+                    raise
+        finally:
+            logging.info('Cerrando socket servidor')
+            if self._server_socket is not None:
+                try:
+                    self._server_socket.close()
+                except OSError:
+                    pass
 
     def __handle_client_connection(self, client_sock):
         """
