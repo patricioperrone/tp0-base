@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"net"
 	"time"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/op/go-logging"
 )
+
 
 var log = logging.MustGetLogger("log")
 
@@ -23,6 +27,7 @@ type ClientConfig struct {
 type Client struct {
 	config ClientConfig
 	conn   net.Conn
+	shutdownRequested bool
 }
 
 // NewClient Initializes a new client receiving the configuration
@@ -32,6 +37,13 @@ func NewClient(config ClientConfig) *Client {
 		config: config,
 	}
 	return client
+}
+
+func (c *Client) Shutdown() {
+	c.shutdownRequested = true
+	if c.conn != nil {
+		c.conn.Close()
+	}
 }
 
 // CreateClientSocket Initializes client socket. In case of
@@ -52,9 +64,21 @@ func (c *Client) createClientSocket() error {
 
 // StartClientLoop Send messages to the client until some time threshold is met
 func (c *Client) StartClientLoop() {
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGTERM)
+
+	go func() {
+		<-sigChan
+		log.Infof("action: shutdown_requested | result: success | client_id: %v", c.config.ID)
+		c.Shutdown()
+	}()
 	// There is an autoincremental msgID to identify every message sent
 	// Messages if the message amount threshold has not been surpassed
 	for msgID := 1; msgID <= c.config.LoopAmount; msgID++ {
+		if c.shutdownRequested {
+			log.Infof("action: loop_finished | result: interrupted | client_id: %v", c.config.ID)
+			return
+		}
 		// Create the connection the server in every loop iteration. Send an
 		c.createClientSocket()
 
