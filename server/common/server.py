@@ -41,7 +41,7 @@ class Server:
         try:
             while not shutdown_requested:
                 try:
-                    client_sock, addr = self._server_socket.accept()
+                    client_sock, addr = self.__accept_new_connection()
                     self.__handle_client_connection(client_sock)
                 except socket.timeout:
                     continue
