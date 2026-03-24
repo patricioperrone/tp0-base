@@ -27,6 +27,10 @@ services:
       - type: bind
         source: ./client/config.yaml
         target: /config.yaml
+      - type: bind
+        source: ./.data/agency-1.csv
+        target: /data/agency-1.csv
+        read_only: true
 
 networks:
   testing_net:

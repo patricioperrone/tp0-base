@@ -31,6 +31,10 @@ TEMPLATE_CLIENT = """  client{n}:
       - type: bind
         source: ./client/config.yaml
         target: /config.yaml
+      - type: bind
+        source: ./.data/agency-{n}.csv
+        target: /data/agency-{n}.csv
+        read_only: true
 
 """
 

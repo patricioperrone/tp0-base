@@ -78,3 +78,22 @@ def deserializar_apuesta(mensaje: str) -> Bet:
         number=data['numero'],
     )
 
+def deserializar_batch(msg):
+    try:
+        data = json.loads(msg)
+    except json.JSONDecodeError as e:
+        raise ValueError(f'batch inválido: {e}')
+
+    if not isinstance(data, list):
+        raise ValueError('batch inválido: se esperaba una lista')
+
+    if len(data) == 0:
+        raise ValueError('batch inválido: lista vacía')
+
+    apuestas = []
+    for item in data:
+        apuesta = deserializar_apuesta(json.dumps(item))
+        apuestas.append(apuesta)
+
+    return apuestas
+
