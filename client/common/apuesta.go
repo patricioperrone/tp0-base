@@ -14,14 +14,22 @@ type Apuesta struct {
 	Numero     string `json:"numero"`
 }
 
+func obtenerVariableDeEntorno(nombre string, valorPorDefecto string) string {
+	valor := os.Getenv(nombre)
+	if valor == "" {
+		return valorPorDefecto
+	}
+	return valor
+}
+
 func ConstruirApuestaDesdeEntorno(idAgencia string) Apuesta {
 	return Apuesta{
 		Agencia:    idAgencia,
-		Nombre:     os.Getenv("NOMBRE"),
-		Apellido:   os.Getenv("APELLIDO"),
-		Documento:  os.Getenv("DOCUMENTO"),
-		Nacimiento: os.Getenv("NACIMIENTO"),
-		Numero:     os.Getenv("NUMERO"),
+		Nombre:     obtenerVariableDeEntorno("NOMBRE", "Santiago Lionel"),
+		Apellido:   obtenerVariableDeEntorno("APELLIDO", "Lorca"),
+		Documento:  obtenerVariableDeEntorno("DOCUMENTO", "30904465"),
+		Nacimiento: obtenerVariableDeEntorno("NACIMIENTO", "1999-03-17"),
+		Numero:     obtenerVariableDeEntorno("NUMERO", "7574"),
 	}
 }
 
