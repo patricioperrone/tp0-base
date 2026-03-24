@@ -49,7 +49,7 @@ def main():
     archivo_salida = sys.argv[1]
     cantidad_clientes = int(sys.argv[2])
 
-    contenido = TEMPLATE_SERVER.format(client_amount=cantidad_clientes)
+    contenido = TEMPLATE_SERVER.format(cantidad_clientes=cantidad_clientes)
 
     for i in range(1, cantidad_clientes + 1):
         contenido += TEMPLATE_CLIENT.format(n=i)
