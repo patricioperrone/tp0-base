@@ -8,6 +8,7 @@ services:
     entrypoint: python3 /main.py
     environment:
       - PYTHONUNBUFFERED=1
+      - CLIENT_AMOUNT={cantidad_clientes}
     networks:
       - testing_net
     volumes:
@@ -48,7 +49,7 @@ def main():
     archivo_salida = sys.argv[1]
     cantidad_clientes = int(sys.argv[2])
 
-    contenido = TEMPLATE_SERVER
+    contenido = TEMPLATE_SERVER.format(client_amount=cantidad_clientes)
 
     for i in range(1, cantidad_clientes + 1):
         contenido += TEMPLATE_CLIENT.format(n=i)

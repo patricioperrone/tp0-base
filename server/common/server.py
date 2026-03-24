@@ -1,3 +1,4 @@
+import os
 import json
 import socket
 import logging
@@ -27,12 +28,13 @@ def signal_handler(sig, frame):
 
 
 class Server:
-    def __init__(self, port, listen_backlog):
+    def __init__(self, port, listen_backlog, agencies_expected):
         self._server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._server_socket.settimeout(1.0)
         self._server_socket.bind(('', port))
         self._server_socket.listen(listen_backlog)
-
+        # Agrego para que le server conozca la cantidad de clientes
+        self._agencies_expected = agencies_expected
         self._finished_agencies = set()
         self._draw_done = False
         self._winners_by_agency = {}
@@ -125,7 +127,8 @@ class Server:
 
         self._finished_agencies.add(agency)
 
-        if not self._draw_done and len(self._finished_agencies) == 5:
+        # El servidor espra a una cantidad de agnecias que recibio por parametro
+        if not self._draw_done and len(self._finished_agencies) == self._agencies_expected:
             self.__run_draw()
             logging.info('action: sorteo | result: success')
 
