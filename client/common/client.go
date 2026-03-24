@@ -1,6 +1,7 @@
 package common
 
 import (
+	"encoding/json"
 	"net"
 	"os"
 	"os/signal"
@@ -62,6 +63,31 @@ func (c *Client) createClientSocket() error {
 	return nil
 }
 
+func (c *Client) exchangeMessage(message string) (string, error) {
+	if err := c.createClientSocket(); err != nil {
+		return "", err
+	}
+
+	defer func() {
+		if c.conn != nil {
+			c.conn.Close()
+			c.conn = nil
+		}
+	}()
+
+	err := c.conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err != nil {
+		return "", err
+	}
+
+	err = enviarMensaje(c.conn, message)
+	if err != nil {
+		return "", err
+	}
+
+	return recibirMensaje(c.conn)
+}
+
 // StartClientLoop ahora envía batches leídos desde CSV.
 func (c *Client) StartClientLoop() {
 	sigChan := make(chan os.Signal, 1)
@@ -100,23 +126,6 @@ func (c *Client) StartClientLoop() {
 			return
 		}
 
-		err := c.createClientSocket()
-		if err != nil {
-			return
-		}
-
-		err = c.conn.SetDeadline(time.Now().Add(3 * time.Second))
-		if err != nil {
-			log.Errorf(
-				"action: socket_deadline | result: fail | client_id: %v | error: %v",
-				c.config.ID,
-				err,
-			)
-			c.conn.Close()
-			c.conn = nil
-			return
-		}
-
 		payload, err := SerializarBatch(batch)
 		if err != nil {
 			log.Errorf(
@@ -124,28 +133,10 @@ func (c *Client) StartClientLoop() {
 				c.config.ID,
 				err,
 			)
-			c.conn.Close()
-			c.conn = nil
 			return
 		}
 
-		err = enviarMensaje(c.conn, payload)
-		if err != nil {
-			log.Errorf(
-				"action: send_message | result: fail | client_id: %v | batch_id: %v | error: %v",
-				c.config.ID,
-				batchID+1,
-				err,
-			)
-			c.conn.Close()
-			c.conn = nil
-			return
-		}
-
-		msg, err := recibirMensaje(c.conn)
-		c.conn.Close()
-		c.conn = nil
-
+		msg, err := c.exchangeMessage(payload)
 		if err != nil {
 			log.Errorf(
 				"action: receive_message | result: fail | client_id: %v | batch_id: %v | error: %v",
@@ -181,6 +172,64 @@ func (c *Client) StartClientLoop() {
 		)
 
 		time.Sleep(c.config.LoopPeriod)
+	}
+
+	if c.shutdownRequested {
+		log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)
+		return
+	}
+
+	msg, err := c.exchangeMessage("FIN:" + c.config.ID)
+	if err != nil {
+		log.Errorf(
+			"action: notify_finished | result: fail | client_id: %v | error: %v",
+			c.config.ID,
+			err,
+		)
+		return
+	}
+
+	if msg != "OK" {
+		log.Errorf(
+			"action: notify_finished | result: fail | client_id: %v | msg: %v",
+			c.config.ID,
+			msg,
+		)
+		return
+	}
+
+	for !c.shutdownRequested {
+		msg, err := c.exchangeMessage("WINNERS:" + c.config.ID)
+		if err != nil {
+			log.Errorf(
+				"action: consulta_ganadores | result: fail | client_id: %v | error: %v",
+				c.config.ID,
+				err,
+			)
+			return
+		}
+
+		if msg == "PENDING" {
+			time.Sleep(c.config.LoopPeriod)
+			continue
+		}
+
+		var winners []string
+		if err := json.Unmarshal([]byte(msg), &winners); err != nil {
+			log.Errorf(
+				"action: consulta_ganadores | result: fail | client_id: %v | error: %v",
+				c.config.ID,
+				err,
+			)
+			return
+		}
+
+		log.Infof(
+			"action: consulta_ganadores | result: success | cant_ganadores: %v",
+			len(winners),
+		)
+		log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)
+		return
 	}
 
 	log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)

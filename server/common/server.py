@@ -4,7 +4,12 @@ import logging
 import signal
 
 from common.comms import recibir_mensaje, enviar_mensaje
-from common.utils import deserializar_apuesta, store_bets, deserializar_batch
+from common.utils import (
+    store_bets,
+    deserializar_batch,
+    load_bets,
+    has_won,
+)
 
 shutdown_requested = False
 server_sock = None
@@ -27,6 +32,10 @@ class Server:
         self._server_socket.settimeout(1.0)
         self._server_socket.bind(('', port))
         self._server_socket.listen(listen_backlog)
+
+        self._finished_agencies = set()
+        self._draw_done = False
+        self._winners_by_agency = {}
 
         global server_sock
         server_sock = self._server_socket
@@ -53,6 +62,7 @@ class Server:
                     pass
 
     def __handle_client_connection(self, client_sock):
+        msg = None
         try:
             client_sock.settimeout(3)
 
@@ -63,21 +73,12 @@ class Server:
                 f'action: receive_message | result: success | ip: {addr[0]} | msg: {msg}'
             )
 
-            apuestas = deserializar_batch(msg)
-            cantidad = len(apuestas)
-
-            store_bets(apuestas)
-
-            logging.info(
-                f'action: apuesta_recibida | result: success | cantidad: {cantidad}'
-            )
-
-            respuesta = 'OK'
-            enviar_mensaje(client_sock, respuesta)
-
-            logging.info(
-                f'action: send_message | result: success | ip: {addr[0]} | msg: {respuesta}'
-            )
+            if msg.startswith('FIN:'):
+                self.__handle_finish_message(client_sock, addr, msg)
+            elif msg.startswith('WINNERS:'):
+                self.__handle_winners_query(client_sock, addr, msg)
+            else:
+                self.__handle_batch_message(client_sock, addr, msg)
 
         except socket.timeout:
             logging.error('action: receive_message | result: fail | error: timeout')
@@ -86,9 +87,11 @@ class Server:
             except Exception:
                 pass
         except (ConnectionError, ValueError, OSError) as e:
-            cantidad = self.__cantidad_apuestas(msg if 'msg' in locals() else None)
+            cantidad = self.__cantidad_apuestas(msg)
             if cantidad is not None:
-                logging.error(f'action: apuesta_recibida | result: fail | cantidad: {cantidad}')
+                logging.error(
+                    f'action: apuesta_recibida | result: fail | cantidad: {cantidad}'
+                )
             logging.error(f'action: receive_message | result: fail | error: {e}')
             try:
                 enviar_mensaje(client_sock, 'ERROR')
@@ -99,6 +102,78 @@ class Server:
                 client_sock.close()
             except OSError:
                 pass
+
+    def __handle_batch_message(self, client_sock, addr, msg):
+        apuestas = deserializar_batch(msg)
+        cantidad = len(apuestas)
+
+        store_bets(apuestas)
+
+        logging.info(
+            f'action: apuesta_recibida | result: success | cantidad: {cantidad}'
+        )
+
+        respuesta = 'OK'
+        enviar_mensaje(client_sock, respuesta)
+
+        logging.info(
+            f'action: send_message | result: success | ip: {addr[0]} | msg: {respuesta}'
+        )
+
+    def __handle_finish_message(self, client_sock, addr, msg):
+        agency = self.__parse_agency_control_message(msg, 'FIN')
+
+        self._finished_agencies.add(agency)
+
+        if not self._draw_done and len(self._finished_agencies) == 5:
+            self.__run_draw()
+            logging.info('action: sorteo | result: success')
+
+        respuesta = 'OK'
+        enviar_mensaje(client_sock, respuesta)
+
+        logging.info(
+            f'action: send_message | result: success | ip: {addr[0]} | msg: {respuesta}'
+        )
+
+    def __handle_winners_query(self, client_sock, addr, msg):
+        agency = self.__parse_agency_control_message(msg, 'WINNERS')
+
+        if not self._draw_done:
+            respuesta = 'PENDING'
+        else:
+            winners = self._winners_by_agency.get(agency, [])
+            respuesta = json.dumps(winners)
+
+        enviar_mensaje(client_sock, respuesta)
+
+        logging.info(
+            f'action: send_message | result: success | ip: {addr[0]} | msg: {respuesta}'
+        )
+
+    def __run_draw(self):
+        winners_by_agency = {}
+
+        for bet in load_bets():
+            if has_won(bet):
+                agency = int(bet.agency)
+                if agency not in winners_by_agency:
+                    winners_by_agency[agency] = []
+                winners_by_agency[agency].append(str(bet.document))
+
+        self._winners_by_agency = winners_by_agency
+        self._draw_done = True
+
+    def __parse_agency_control_message(self, msg, command):
+        prefix = f'{command}:'
+        if not msg.startswith(prefix):
+            raise ValueError(f'mensaje inválido, se esperaba {prefix}<agencia>')
+
+        agency_str = msg[len(prefix):].strip()
+        if agency_str == '':
+            raise ValueError('agencia inválida: vacía')
+
+        return int(agency_str)
 
     def __accept_new_connection(self):
         logging.info('action: accept_connections | result: in_progress')
