@@ -1,6 +1,7 @@
 import socket
 import logging
 import signal
+from common.comms import recibir_mensaje, enviar_mensaje
 
 shutdown_requested = False
 server_sock = None
@@ -65,11 +66,15 @@ class Server:
         """
         try:
             # TODO: Modify the receive to avoid short-reads
-            msg = client_sock.recv(1024).rstrip().decode('utf-8')
+            client_sock.settimeout(1)
+            msg = recibir_mensaje(client_sock)
             addr = client_sock.getpeername()
             logging.info(f'action: receive_message | result: success | ip: {addr[0]} | msg: {msg}')
+
             # TODO: Modify the send to avoid short-writes
-            client_sock.send("{}\n".format(msg).encode('utf-8'))
+            respuesta = f"OK:{len(msg.encode('utf-8'))}"
+            enviar_mensaje(client_sock, respuesta)
+
         except OSError as e:
             logging.error("action: receive_message | result: fail | error: {e}")
         finally:
