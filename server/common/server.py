@@ -1,10 +1,13 @@
 import socket
 import logging
 import signal
+
 from common.comms import recibir_mensaje, enviar_mensaje
+from common.utils import deserializar_apuesta, store_bets
 
 shutdown_requested = False
 server_sock = None
+
 
 def signal_handler(sig, frame):
     logging.info('action: shutdown_requested | result: success')
@@ -16,6 +19,7 @@ def signal_handler(sig, frame):
         except OSError:
             pass
 
+
 class Server:
     def __init__(self, port, listen_backlog):
         # Initialize server socket
@@ -23,6 +27,7 @@ class Server:
         self._server_socket.settimeout(1.0)
         self._server_socket.bind(('', port))
         self._server_socket.listen(listen_backlog)
+
         # Miro el socket desde una variable global para cerrarlo en SIGTERM
         global server_sock
         server_sock = self._server_socket
@@ -65,20 +70,49 @@ class Server:
         client socket will also be closed
         """
         try:
-            # TODO: Modify the receive to avoid short-reads
-            client_sock.settimeout(1)
+            # Pongo time-out por si un cliente no respeta el protocolo.
+            client_sock.settimeout(3)
+
+            # Recibo el mensaje con el protocolo:
+            # Primero envia tamanio del mensaje en 4 bytes, luego mensaje.
             msg = recibir_mensaje(client_sock)
             addr = client_sock.getpeername()
-            logging.info(f'action: receive_message | result: success | ip: {addr[0]} | msg: {msg}')
 
-            # TODO: Modify the send to avoid short-writes
-            respuesta = f"OK:{len(msg.encode('utf-8'))}"
+            logging.info(
+                f'action: receive_message | result: success | ip: {addr[0]} | msg: {msg}'
+            )
+
+            # Levanto el JSON y lo convierto a Bet
+            apuesta = deserializar_apuesta(msg)
+
+            # Guardo
+            store_bets([apuesta])
+
+            logging.info(
+                f'action: apuesta_almacenada | result: success | dni: {apuesta.document} | numero: {apuesta.number}'
+            )
+
+            # Confirmo al cliente que la apuesta fue recibida y almacenada.
+            respuesta = 'OK'
             enviar_mensaje(client_sock, respuesta)
 
+            logging.info(
+                f'action: send_message | result: success | ip: {addr[0]} | msg: {respuesta}'
+            )
+
+        except socket.timeout:
+            logging.error('action: receive_message | result: fail | error: timeout')
+        except ConnectionError as e:
+            logging.error(f'action: receive_message | result: fail | error: {e}')
+        except ValueError as e:
+            logging.error(f'action: receive_message | result: fail | error: {e}')
         except OSError as e:
-            logging.error("action: receive_message | result: fail | error: {e}")
+            logging.error(f'action: receive_message | result: fail | error: {e}')
         finally:
-            client_sock.close()
+            try:
+                client_sock.close()
+            except OSError:
+                pass
 
     def __accept_new_connection(self):
         """

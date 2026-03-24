@@ -1,5 +1,3 @@
-import logging
-
 LARGO_HEADER = 4
 
 def leer_exactamente(socket, largo):
@@ -15,7 +13,7 @@ def leer_exactamente(socket, largo):
             contenido += msj
     return contenido
 
-def decode_to_utf(header):
+def decode_to_utf(header: str) -> bytes:
     return header.decode("utf-8")
 
 def encode_to_utf(texto: str) -> bytes:
@@ -27,6 +25,8 @@ def recibir_mensaje(socket):
         largo_contenido = int(decode_to_utf(leer_exactamente(socket, LARGO_HEADER)))
     except ValueError:
         raise ValueError("No fue posible convertir el largo de msj a integer")
+    if largo_contenido < 0:
+        raise ValueError('El largo del mensaje no puede ser negativo')
     # Luego leo el contenido usando ese tamaño.
     contenido = decode_to_utf(leer_exactamente(socket, largo_contenido))
     return contenido

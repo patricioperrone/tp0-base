@@ -49,3 +49,31 @@ def load_bets() -> list[Bet]:
         for row in reader:
             yield Bet(row[0], row[1], row[2], row[3], row[4], row[5])
 
+def deserializar_apuesta(mensaje: str) -> Bet:
+    try:
+        data = json.loads(mensaje)
+    except json.JSONDecodeError:
+        raise ValueError('No fue posible deserializar la apuesta desde JSON')
+
+    campos_obligatorios = [
+        'agencia',
+        'nombre',
+        'apellido',
+        'documento',
+        'nacimiento',
+        'numero',
+    ]
+
+    for campo in campos_obligatorios:
+        if campo not in data:
+            raise ValueError(f'Falta el campo obligatorio: {campo}')
+
+    return Bet(
+        agency=data['agencia'],
+        first_name=data['nombre'],
+        last_name=data['apellido'],
+        document=data['documento'],
+        birthdate=data['nacimiento'],
+        number=data['numero'],
+    )
+

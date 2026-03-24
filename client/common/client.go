@@ -72,42 +72,81 @@ func (c *Client) StartClientLoop() {
 		log.Infof("action: shutdown_requested | result: success | client_id: %v", c.config.ID)
 		c.Shutdown()
 	}()
-	// There is an autoincremental msgID to identify every message sent
+
 	// Messages if the message amount threshold has not been surpassed
 	for msgID := 1; msgID <= c.config.LoopAmount; msgID++ {
 		if c.shutdownRequested {
 			log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)
 			return
 		}
-		// Create the connection the server in every loop iteration. Send an
-		c.createClientSocket()
 
-		// TODO: Modify the send to avoid short-write
-		fmt.Fprintf(
-			c.conn,
-			"[CLIENT %v] Message N°%v\n",
-			c.config.ID,
-			msgID,
-		)
-		msg, err := bufio.NewReader(c.conn).ReadString('\n')
+		err := c.createClientSocket()
+		if err != nil {
+			return
+		}
+
+		err = c.conn.SetDeadline(time.Now().Add(3 * time.Second))
+		if err != nil {
+			log.Errorf(
+				"action: socket_deadline | result: fail | client_id: %v | error: %v",
+				c.config.ID,
+				err,
+			)
+			c.conn.Close()
+			return
+		}
+
+		apuesta := ConstruirApuestaDesdeEntorno(c.config.ID)
+
+		apuestaSerializada, err := SerializarApuesta(apuesta)
+		if err != nil {
+			log.Errorf(
+				"action: serializar_apuesta | result: fail | client_id: %v | error: %v",
+				c.config.ID,
+				err,
+			)
+			c.conn.Close()
+			return
+		}
+
+		err = enviarMensaje(c.conn, apuestaSerializada)
+		if err != nil {
+			log.Errorf(
+				"action: send_message | result: fail | client_id: %v | error: %v",
+				c.config.ID,
+				err,
+			)
+			c.conn.Close()
+			return
+		}
+
+		msg, err := recibirMensaje(c.conn)
 		c.conn.Close()
 
 		if err != nil {
-			log.Errorf("action: receive_message | result: fail | client_id: %v | error: %v",
+			log.Errorf(
+				"action: receive_message | result: fail | client_id: %v | error: %v",
 				c.config.ID,
 				err,
 			)
 			return
 		}
 
-		log.Infof("action: receive_message | result: success | client_id: %v | msg: %v",
+		log.Infof(
+			"action: receive_message | result: success | client_id: %v | msg: %v",
 			c.config.ID,
 			msg,
 		)
 
+		log.Infof(
+			"action: apuesta_enviada | result: success | dni: %v | numero: %v",
+			apuesta.Documento,
+			apuesta.Numero,
+		)
+
 		// Wait a time between sending one message and the next one
 		time.Sleep(c.config.LoopPeriod)
-
 	}
+
 	log.Infof("action: loop_finished | result: success | client_id: %v", c.config.ID)
 }
